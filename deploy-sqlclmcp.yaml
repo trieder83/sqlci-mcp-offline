@@ -1,0 +1,100 @@
+---
+# Secret for database credentials (if needed by MCP server)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mcpo-db-secret
+  namespace: default
+type: Opaque
+stringData:
+  DB_USERNAME: "your_username"
+  DB_PASSWORD: "your_password"
+  DB_CONNECTION_STRING: "your_connection_string"
+
+---
+# Deployment for MCPO
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcpo
+  namespace: default
+  labels:
+    app: mcpo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mcpo
+  template:
+    metadata:
+      labels:
+        app: mcpo
+    spec:
+      containers:
+      - name: mcpo
+        image: mcpo-sqlcl:0.1
+        ports:
+        - containerPort: 8000
+        env:
+        - name: DB_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: mcpo-db-secret
+              key: DB_USERNAME
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: mcpo-db-secret
+              key: DB_PASSWORD
+        - name: DB_CONNECTION_STRING
+          valueFrom:
+            secretKeyRef:
+              name: mcpo-db-secret
+              key: DB_CONNECTION_STRING
+        # Command to run MCPO with SQLcl MCP server
+        command: ["/app/start_mcpo_sqlcl.sh"]
+        # Alternative: direct command without script
+        # command: ["mcpo"]
+        # args: 
+        # - "--port"
+        # - "8000"
+        # - "--"
+        # - "sql"
+        # - "-mcp"
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+
+---
+# Service for MCPO
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcpo-service
+  namespace: default
+  labels:
+    app: mcpo
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8000
+    targetPort: 8000
+    protocol: TCP
+  selector:
+    app: mcpo
